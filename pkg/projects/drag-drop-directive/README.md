@@ -1,75 +1,96 @@
-# DrapDropDirective
-This library was generated with [Angular CLI](https://github.com/angular/angular-cli) version 17.2.0.
+# drag-drop-directive
 
-# Overview
+An Angular directive that turns any element into a drop zone for file uploads —
+including whole directories, flattened into a list of files.
 
-The Angular Drag and Drop Directive (DDDirective) is a custom Angular directive designed to enhance the user experience by enabling drag-and-drop functionality for file uploads. This directive allows users to seamlessly drop individual files or entire directories onto designated elements in your Angular application.
+Requires Angular 20 or newer. The directive is standalone, so it works with both
+standalone components and NgModule-based applications.
 
-# Installation
+## Installation
 
-To use the Angular Drag and Drop Directive in your Angular application, follow these installation steps:
+```bash
+npm install drag-drop-directive
+```
 
-1. Install the package using npm:
-    npm i drag-drop-directive
+```ts
+import { DDDirective } from 'drag-drop-directive';
 
-2. Import the DDDirective in your Angular module:
-    import { DDDirective } from 'drag-drop-directive';
-
-3. Add DDDirective to the declarations array in your module:
-    @NgModule({
-    declarations: [
-        // ... other components and directives
-        DDDirective,
-    ],
-    // ...
-    })
-    export class YourModule { }
-
-# Usage
-
-Basic Usage
-    Add the dragDrop attribute to any HTML element to enable the drag-and-drop functionality:
-        <div dragDrop (droppedFiles)="handleDroppedFiles($event)"></div>
-Output
-    The directive emits a droppedFiles event when files are dropped. You can capture this event in your component:
-        export class YourComponent {
-            handleDroppedFiles(files: File[]): void {
-                // Process the dropped files
-                console.log(files);
-            }
-        }
-
-# Features
-
-Visual Feedback
-    The directive provides visual feedback by changing the background color of the drop zone during drag-over and drag-leave events.
-
-File and Directory Handling
-    The directive supports both individual file uploads and the dropping of entire directories. It emits an array of File objects, including files within dropped directories.
-
-# API
-
-Properties
-    droppedFiles: EventEmitter<File[]>: An output event emitter that emits an array of dropped files.
-Methods
-    onDragOver(evt: DragEvent): void: Handles the dragover event.
-    onDragLeave(evt: DragEvent): void: Handles the dragleave event.
-    onDrop(evt: DragEvent): Promise<void>: Handles the drop event, processes dropped files, and emits the droppedFiles event.
-    traverseFolderTree(content: any): Promise<void>: Recursively traverses the folder tree for dropped directories, collecting files.
-
-# Example
-
-    import { Component } from '@angular/core';
-    @Component({
+@Component({
     selector: 'app-example',
-    template: `
-        <div dragDrop (droppedFiles)="handleDroppedFiles($event)"></div>
-    `,
-    })
-    export class ExampleComponent {
-        handleDroppedFiles(files: File[]): void {
-            // Process the dropped files
-            console.log(files);
-        }
+    imports: [DDDirective],
+    template: `<div dragDrop (droppedFiles)="handleDroppedFiles($event)"></div>`,
+})
+export class ExampleComponent {
+    handleDroppedFiles(files: File[]): void {
+        console.log(files);
     }
+}
+```
 
+In an NgModule application, add it to `imports` rather than `declarations`:
+
+```ts
+@NgModule({
+    imports: [DDDirective],
+})
+export class YourModule {}
+```
+
+## Usage
+
+```html
+<div dragDrop (droppedFiles)="handleDroppedFiles($event)">
+    Drop files or folders here
+</div>
+```
+
+Drop a folder and you get every file inside it, at any depth, as a flat
+`File[]`. Files that cannot be read are skipped rather than failing the whole
+drop.
+
+## API
+
+### Outputs
+
+| Output | Type | Description |
+| --- | --- | --- |
+| `droppedFiles` | `EventEmitter<File[]>` | Emits the dropped files, directories flattened. Not emitted when a drop yields no readable files. |
+
+### Inputs
+
+| Input | Type | Default | Description |
+| --- | --- | --- | --- |
+| `idleBackgroundColor` | `string` | `rgba(247, 247, 247, 0.8)` | Host background while idle. |
+| `activeBackgroundColor` | `string` | `rgb(247, 247, 247)` | Host background while a drag is over the zone. |
+| `dragDropDisabled` | `boolean` | `false` | Ignore drags entirely. |
+
+```html
+<div
+    dragDrop
+    idleBackgroundColor="transparent"
+    activeBackgroundColor="#eef6ff"
+    [dragDropDisabled]="uploading"
+    (droppedFiles)="handleDroppedFiles($event)"
+></div>
+```
+
+## How directory reading works
+
+Directories are only reachable through `DataTransferItem.webkitGetAsEntry()`.
+`DataTransfer.files` is a flat list of `File` objects that carries no way to
+look inside a folder. The directive reads from `dataTransfer.items` when the
+entry API is available and falls back to the flat list otherwise, so a drop
+still works in browsers without it — just without directory support.
+
+Directory readers return entries in bounded batches and signal the end with an
+empty batch, so the directive drains the reader in a loop instead of reading
+once.
+
+## Links
+
+- [Source](https://github.com/aekam27/drag-drop-directive-angular)
+- [Changelog](https://github.com/aekam27/drag-drop-directive-angular/blob/main/CHANGELOG.md)
+
+## License
+
+MIT

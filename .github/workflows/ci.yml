@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: pkg
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          # Angular 22 supports ^22.22.3 || ^24.15.0 || >=26.
+          node-version: 24.x
+          cache: npm
+          cache-dependency-path: pkg/package-lock.json
+
+      - run: npm ci
+
+      - name: Build library
+        run: npm run build
+
+      - name: Test
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: npm run test:ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
