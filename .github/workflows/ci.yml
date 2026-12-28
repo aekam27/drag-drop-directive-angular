@@ -16,25 +16,32 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CHROME_BIN: /usr/bin/google-chrome
+      NG_CLI_ANALYTICS: "false"
     steps:
       - uses: actions/checkout@v7
-
       - uses: actions/setup-node@v7
         with:
-          # Angular 22 supports ^22.22.3 || ^24.15.0 || >=26.
           node-version: 24.x
           cache: npm
           cache-dependency-path: pkg/package-lock.json
-
       - run: npm ci
-
-      - name: Build library
-        run: npm run build
-
-      - name: Test
-        env:
-          CHROME_BIN: /usr/bin/google-chrome
-        run: npm run test:ci
-
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=moderate
+      - name: Audit production and development dependencies
+        run: npm audit --audit-level=moderate
+      - name: Build and pack the library and offline demo
+        run: npm run build:release
+      - name: Run Angular unit tests in Chrome
+        run: npm run test:ci -- --code-coverage
+      - name: Drop real files through both browser APIs
+        run: npm run test:demo
+      - name: Compile standalone and NgModule consumers against the tarball
+        run: |
+          for version in 20 21 22; do
+            npm run test:consumer -- "$version"
+          done
+      - name: Check public declarations with TypeScript 7
+        run: npm run test:consumer -- ts7
+      - name: Verify release checksums
+        run: cd dist && sha256sum --check SHA256SUMS

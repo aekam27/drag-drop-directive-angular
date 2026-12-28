@@ -1,181 +1,100 @@
 import {
+    booleanAttribute,
     Directive,
     EventEmitter,
     HostBinding,
     HostListener,
     Input,
+    OnDestroy,
     Output,
 } from '@angular/core';
 
-/** Default host background, shown when nothing is being dragged over. */
-const DEFAULT_IDLE_BACKGROUND = 'rgba(247, 247, 247, 0.8)';
+import { DropError, DroppedFile, readDrop } from './drop-reader';
 
-/** Default host background while a drag is over the drop zone. */
-const DEFAULT_ACTIVE_BACKGROUND = 'rgb(247, 247, 247)';
-
-/**
- * A directory reader hands back at most a hundred entries per call, so reading
- * is capped to keep a misbehaving implementation from spinning forever.
- */
-const MAX_DIRECTORY_BATCHES = 1000;
-
-/**
- * Enables drag-and-drop file uploads on the host element, including whole
- * directories.
- *
- * ```html
- * <div dragDrop (droppedFiles)="onFiles($event)"></div>
- * ```
- */
+/** Turns a host element into a file and folder drop zone. */
 @Directive({
     selector: '[dragDrop]',
+    standalone: true,
 })
-export class DDDirective {
-    /** Emits the files that were dropped, with directories flattened. */
+export class DDDirective implements OnDestroy {
+    /** Emits one flat list per drop that contains readable files. */
     @Output() droppedFiles = new EventEmitter<File[]>();
 
-    /** Host background while idle. */
-    @Input() idleBackgroundColor = DEFAULT_IDLE_BACKGROUND;
+    /** The same files in the same order, with relative paths. */
+    @Output() droppedEntries = new EventEmitter<DroppedFile[]>();
 
-    /** Host background while a drag is over the drop zone. */
-    @Input() activeBackgroundColor = DEFAULT_ACTIVE_BACKGROUND;
+    /** Reports skipped items, even when no files could be read. */
+    @Output() dropErrors = new EventEmitter<DropError[]>();
 
-    /** When true, drags are ignored and no event is emitted. */
-    @Input() dragDropDisabled = false;
+    @Input() idleBackgroundColor = 'rgba(247, 247, 247, 0.8)';
+    @Input() activeBackgroundColor = 'rgb(247, 247, 247)';
 
-    @HostBinding('style.backgroundColor') backgroundColor = DEFAULT_IDLE_BACKGROUND;
+    private active = false;
+    private disabled = false;
+    private generation = 0;
 
-    @HostListener('dragover', ['$event']) onDragOver(evt: DragEvent): void {
+    @Input({ transform: booleanAttribute })
+    set dragDropDisabled(value: boolean) {
+        this.disabled = value;
+        if (value) {
+            this.active = false;
+            this.generation++;
+        }
+    }
+
+    get dragDropDisabled(): boolean {
+        return this.disabled;
+    }
+
+    @HostBinding('style.backgroundColor')
+    get backgroundColor(): string {
+        return this.active ? this.activeBackgroundColor : this.idleBackgroundColor;
+    }
+
+    @HostListener('dragover', ['$event'])
+    onDragOver(evt: DragEvent): void {
         evt.preventDefault();
         evt.stopPropagation();
-        if (this.dragDropDisabled) {
-            return;
-        }
-        this.backgroundColor = this.activeBackgroundColor;
+        this.active = !this.disabled;
     }
 
-    @HostListener('dragleave', ['$event']) onDragLeave(evt: DragEvent): void {
+    @HostListener('dragleave', ['$event'])
+    onDragLeave(evt: DragEvent): void {
         evt.preventDefault();
         evt.stopPropagation();
-        this.backgroundColor = this.idleBackgroundColor;
+        if (
+            evt.currentTarget instanceof Node &&
+            evt.relatedTarget instanceof Node &&
+            evt.currentTarget.contains(evt.relatedTarget)
+        ) {
+            return;
+        }
+        this.active = false;
     }
 
-    @HostListener('drop', ['$event']) async onDrop(evt: DragEvent): Promise<void> {
+    @HostListener('drop', ['$event'])
+    async onDrop(evt: DragEvent): Promise<void> {
+        // Prevent navigation even when a drop is disabled.
         evt.preventDefault();
         evt.stopPropagation();
-        this.backgroundColor = this.idleBackgroundColor;
+        this.active = false;
+        if (this.disabled || !evt.dataTransfer) return;
 
-        if (this.dragDropDisabled || !evt.dataTransfer) {
-            return;
-        }
+        // Disabling or destroying the host cancels pending reads. Independent
+        // drops on an enabled host still complete separately.
+        const generation = this.generation;
+        const cancelled = () => generation !== this.generation;
+        const { entries, errors } = await readDrop(evt.dataTransfer, cancelled);
+        if (cancelled()) return;
 
-        const files = await this.collectFiles(evt.dataTransfer);
-        if (files.length > 0) {
-            this.droppedFiles.emit(files);
+        if (entries.length) {
+            this.droppedFiles.emit(entries.map((entry) => entry.file));
+            this.droppedEntries.emit(entries);
         }
+        if (errors.length) this.dropErrors.emit(errors);
     }
 
-    /**
-     * Collects every dropped file, descending into directories.
-     *
-     * Directories are only visible through `DataTransferItem.webkitGetAsEntry`.
-     * `DataTransfer.files` is a flat list of `File` objects with no such method,
-     * so reading directories from it is not possible — a dropped folder simply
-     * arrives as an unusable entry. Items are used when available, and the flat
-     * list is the fallback for browsers or synthetic events without the entry
-     * API.
-     */
-    private async collectFiles(dataTransfer: DataTransfer): Promise<File[]> {
-        const entries = this.topLevelEntries(dataTransfer);
-        if (entries.length === 0) {
-            return Array.from(dataTransfer.files ?? []);
-        }
-
-        const collected: File[] = [];
-        for (const entry of entries) {
-            await this.collectEntry(entry, collected);
-        }
-        return collected;
-    }
-
-    private topLevelEntries(dataTransfer: DataTransfer): FileSystemEntry[] {
-        const items = dataTransfer.items;
-        if (!items) {
-            return [];
-        }
-
-        const entries: FileSystemEntry[] = [];
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i];
-            if (item.kind !== 'file') {
-                continue;
-            }
-            const entry = item.webkitGetAsEntry?.();
-            if (entry) {
-                entries.push(entry);
-            }
-        }
-        return entries;
-    }
-
-    private async collectEntry(entry: FileSystemEntry, out: File[]): Promise<void> {
-        if (entry.isFile) {
-            const file = await this.readFile(entry as FileSystemFileEntry);
-            if (file) {
-                out.push(file);
-            }
-            return;
-        }
-
-        if (entry.isDirectory) {
-            const children = await this.readDirectory(entry as FileSystemDirectoryEntry);
-            for (const child of children) {
-                await this.collectEntry(child, out);
-            }
-        }
-    }
-
-    /** Resolves a file entry to the actual File, or null if it cannot be read. */
-    private readFile(entry: FileSystemFileEntry): Promise<File | null> {
-        return new Promise((resolve) => {
-            entry.file(
-                (file) => resolve(file),
-                () => {
-                    console.error(`dragDrop: could not read file ${entry.name}`);
-                    resolve(null);
-                }
-            );
-        });
-    }
-
-    /**
-     * Reads every child of a directory.
-     *
-     * `readEntries` returns a bounded batch — a hundred entries in Chrome — and
-     * signals the end with an empty one, so it has to be drained in a loop. A
-     * single call silently truncates any directory larger than that batch.
-     */
-    private async readDirectory(entry: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
-        const reader = entry.createReader();
-        const all: FileSystemEntry[] = [];
-
-        for (let batch = 0; batch < MAX_DIRECTORY_BATCHES; batch++) {
-            const entries = await new Promise<FileSystemEntry[]>((resolve) => {
-                reader.readEntries(
-                    (results) => resolve(results),
-                    () => {
-                        console.error(`dragDrop: could not read directory ${entry.name}`);
-                        resolve([]);
-                    }
-                );
-            });
-
-            if (entries.length === 0) {
-                break;
-            }
-            all.push(...entries);
-        }
-
-        return all;
+    ngOnDestroy(): void {
+        this.generation++;
     }
 }

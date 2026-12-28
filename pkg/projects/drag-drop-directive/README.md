@@ -1,95 +1,89 @@
 # drag-drop-directive
 
-An Angular directive that turns any element into a drop zone for file uploads —
-including whole directories, flattened into a list of files.
+Turn an Angular element into a file and folder drop zone. Get a flat list of browser `File` objects, keep their relative paths when you need them, and report any files the browser could not read. The directive does not upload files.
 
-Requires Angular 20 or newer. The directive is standalone, so it works with both
-standalone components and NgModule-based applications.
+[Download the offline demo](https://github.com/aekam27/drag-drop-directive-angular/releases/download/v1.1.0/drag-drop-demo.html) · [GitHub release](https://github.com/aekam27/drag-drop-directive-angular/releases/tag/v1.1.0) · [Changelog](https://github.com/aekam27/drag-drop-directive-angular/blob/main/CHANGELOG.md)
 
-## Installation
+## Install 1.1.0
 
-```bash
-npm install drag-drop-directive
+Use the GitHub release tarball with Angular 20 or newer. The example and packaged declarations are tested with Angular 20, 21 and 22.
+
+```sh
+npm install https://github.com/aekam27/drag-drop-directive-angular/releases/download/v1.1.0/drag-drop-directive-1.1.0.tgz
 ```
 
+For an offline install, download the tarball first and run `npm install ./drag-drop-directive-1.1.0.tgz` in your Angular project. Use the GitHub asset for this version. A bare `npm install drag-drop-directive` selects the published npm registry version.
+
+## Basic use
+
+Import `DDDirective` and listen for `droppedFiles`. Use a file input alongside the drop zone so people can choose files with a keyboard or touch screen.
+
 ```ts
+import { Component } from '@angular/core';
 import { DDDirective } from 'drag-drop-directive';
 
 @Component({
-    selector: 'app-example',
+    selector: 'app-files',
+    standalone: true,
     imports: [DDDirective],
-    template: `<div dragDrop (droppedFiles)="handleDroppedFiles($event)"></div>`,
+    template: `
+        <section dragDrop (droppedFiles)="files = $event">
+            <label>
+                Drop files or folders here, or choose files
+                <input #picker type="file" multiple (change)="choose(picker)">
+            </label>
+        </section>
+        <p aria-live="polite">{{ files.length }} files selected</p>
+    `,
 })
-export class ExampleComponent {
-    handleDroppedFiles(files: File[]): void {
-        console.log(files);
+export class FilesComponent {
+    files: File[] = [];
+
+    choose(picker: HTMLInputElement): void {
+        this.files = Array.from(picker.files ?? []);
+        picker.value = '';
     }
 }
 ```
 
-In an NgModule application, add it to `imports` rather than `declarations`:
+For NgModule applications, put `DDDirective` in the module’s `imports` array. When upgrading from the original Angular 17 release, remove the directive from `declarations`.
 
-```ts
-@NgModule({
-    imports: [DDDirective],
-})
-export class YourModule {}
-```
+## Paths and errors
 
-## Usage
+Two files named `report.pdf` can have different paths, such as `Records/2025/report.pdf` and `Records/2026/report.pdf`. Listen for `droppedEntries` to keep them distinct.
 
 ```html
-<div dragDrop (droppedFiles)="handleDroppedFiles($event)">
+<div dragDrop
+     idleBackgroundColor="transparent"
+     activeBackgroundColor="#e6e1ff"
+     [dragDropDisabled]="uploading"
+     (droppedEntries)="add($event)"
+     (dropErrors)="showErrors($event)">
     Drop files or folders here
 </div>
 ```
 
-Drop a folder and you get every file inside it, at any depth, as a flat
-`File[]`. Files that cannot be read are skipped rather than failing the whole
-drop.
-
-## API
-
-### Outputs
-
-| Output | Type | Description |
+| Output | Event value | When it fires |
 | --- | --- | --- |
-| `droppedFiles` | `EventEmitter<File[]>` | Emits the dropped files, directories flattened. Not emitted when a drop yields no readable files. |
+| `droppedFiles` | `File[]` | Once per drop containing readable files. Includes files inside nested folders. |
+| `droppedEntries` | `DroppedFile[]` | The same files in the same order, each with `file` and `relativePath`. |
+| `dropErrors` | `DropError[]` | Once when items were skipped or directories were incomplete, including drops with no readable files. |
 
-### Inputs
+`DroppedFile` and `DropError` are exported types. Each error has a `relativePath`, empty when the browser supplied no name, and a `reason` of `item`, `file`, `directory` or `batch-limit`. Both success outputs describe the same drop, so choose one for adding files to a queue. Use paths as display labels. Validate names, contents and destination paths independently in your upload service.
 
-| Input | Type | Default | Description |
-| --- | --- | --- | --- |
-| `idleBackgroundColor` | `string` | `rgba(247, 247, 247, 0.8)` | Host background while idle. |
-| `activeBackgroundColor` | `string` | `rgb(247, 247, 247)` | Host background while a drag is over the zone. |
-| `dragDropDisabled` | `boolean` | `false` | Ignore drags entirely. |
+| Input | Default | Behavior |
+| --- | --- | --- |
+| `idleBackgroundColor` | `rgba(247, 247, 247, 0.8)` | Initial and resting background. |
+| `activeBackgroundColor` | `rgb(247, 247, 247)` | Background during a drag. |
+| `dragDropDisabled` | `false` | Stops accepting files, clears the highlight and cancels outstanding reads. A bare attribute enables the disabled state. |
 
-```html
-<div
-    dragDrop
-    idleBackgroundColor="transparent"
-    activeBackgroundColor="#eef6ff"
-    [dragDropDisabled]="uploading"
-    (droppedFiles)="handleDroppedFiles($event)"
-></div>
-```
+## Browser behavior
 
-## How directory reading works
+The directive captures all items during the drop event. It prefers `getAsFileSystemHandle()`, falls back to `webkitGetAsEntry()` and uses plain files where necessary. Folder support depends on the browser exposing directory handles or entries. Legacy readers are drained in batches with a safety limit of 1,000 batches per directory. Files read before a failure are retained.
 
-Directories are only reachable through `DataTransferItem.webkitGetAsEntry()`.
-`DataTransfer.files` is a flat list of `File` objects that carries no way to
-look inside a folder. The directive reads from `dataTransfer.items` when the
-entry API is available and falls back to the flat list otherwise, so a drop
-still works in browsers without it — just without directory support.
+Results follow the order supplied by the browser. Separate drops can finish at different times. Empty folders produce no files. Destroying the host or disabling it before a read completes cancels the pending output.
 
-Directory readers return entries in bounded batches and signal the end with an
-empty batch, so the directive drains the reader in a loop instead of reading
-once.
-
-## Links
-
-- [Source](https://github.com/aekam27/drag-drop-directive-angular)
-- [Changelog](https://github.com/aekam27/drag-drop-directive-angular/blob/main/CHANGELOG.md)
+Save the demo HTML and open it locally in a modern browser. You can try generated sample files, drop a folder, compare paths or pause the drop zone. If your browser restricts folder drops on local HTML, use **Choose folder**. All examples run on your device.
 
 ## License
 

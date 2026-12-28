@@ -1,0 +1,103 @@
+<header>
+    <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+            <rect x="1" y="1" width="34" height="34" rx="10" fill="#5744c4"/>
+            <g fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 20v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M18 9v11m-5-5 5 5 5-5"/>
+            </g>
+        </svg>
+        <span>drag-drop-directive</span><small>v1.1.0</small>
+    </div>
+    <a href="https://github.com/aekam27/drag-drop-directive-angular" target="_blank" rel="noopener noreferrer">
+        GitHub
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
+    </a>
+</header>
+
+<main>
+    <div class="toolbar">
+        <span class="kicker">Angular demo</span>
+        <button class="toggle" type="button" role="switch" [attr.aria-checked]="enabled()"
+                (click)="enabled.set(!enabled())">
+            Accept drops <span aria-hidden="true"></span>
+        </button>
+    </div>
+    <section #zone dragDrop class="zone" [class.disabled]="!enabled()" [dragDropDisabled]="!enabled()"
+             idleBackgroundColor="transparent" activeBackgroundColor="#e6e1ff"
+             (droppedEntries)="add($event)" (dropErrors)="errors.set($event)"
+             aria-labelledby="prompt">
+        <svg class="folder" viewBox="0 0 226 150" fill="none" aria-hidden="true">
+            <ellipse cx="110" cy="133" rx="85" ry="6" fill="#d8d3f4"/>
+            <g stroke="#2a2553" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M39 118 28 47q-1-8 7-8h39l14 13h78q8 0 8 8l6 58z" fill="#8170e8"/>
+                <g transform="rotate(-12 102 73)">
+                    <rect x="55" y="21" width="93" height="85" rx="5" fill="#fdfaf3"/>
+                    <path d="M68 34h39m-39 9h54m-54 9h27" opacity=".65"/>
+                </g>
+                <g transform="rotate(10 130 70)">
+                    <rect x="95" y="19" width="73" height="80" rx="5" fill="#fff"/>
+                    <path d="M104 31h55v39h-55z" fill="#c4dff8"/>
+                    <circle cx="119" cy="44" r="6" fill="#ffbc64"/>
+                    <path d="m104 61 12-9 10 7 17-16 16 13v14h-55z" fill="#78c8a9"/>
+                </g>
+                <path d="M38 116 46 74q1-9 10-9h54l10-9h65q8 0 6 9l-12 56q-2 9-12 9H48q-13 0-10-14z" fill="#afa3ff"/>
+                <path d="M52 80q0-4 5-4h35" stroke="#dfd9ff"/>
+                <path d="m105 98 8 8 9-8m-9 8V84" stroke-width="4"/>
+                <path d="m167 93 34 19-15 3 8 17-9 4-8-17-10 10z" fill="#ffad65"/>
+                <path d="m21 77-11-3m13-6-7-7m3 25-7 3m187-52 6-10m1 18 10-2"/>
+            </g>
+        </svg>
+        <h1 id="prompt">{{ enabled() ? 'Drop files or folders here' : 'Drops are paused' }}</h1>
+        <p>{{ enabled() ? 'Nested folders work too. We’ll keep each file’s path.' : 'Turn on Accept drops to add more files.' }}</p>
+        <div class="actions">
+            <button type="button" class="primary" [disabled]="!enabled()" (click)="fileInput.click()">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2h7l4 4v12H5zM12 2v5h4M8 11h5m-5 3h3"/></svg>
+                Choose files
+            </button>
+            <button type="button" class="secondary" [disabled]="!enabled()" (click)="folderInput.click()">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5q0-1 1-1h5l2 2h7q1 0 1 1v9H2zM2 9h16"/></svg>
+                Choose folder
+            </button>
+            <input #fileInput hidden type="file" multiple (change)="choose(fileInput)">
+            <input #folderInput hidden type="file" webkitdirectory multiple (change)="choose(folderInput)">
+        </div>
+    </section>
+    <div class="privacy">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="2"/><path d="M6 9V6a4 4 0 0 1 8 0v3m-4 4v2"/></svg>
+        Files stay on this device.
+    </div>
+
+    <section class="results" aria-labelledby="list-title">
+        <div class="summary">
+            <h2 id="list-title">Files <span>{{ files().length }}</span></h2>
+            <span class="sr-only" aria-live="polite">{{ files().length }} files, {{ total() }} total</span>
+            @if (files().length || errors().length) {
+                <span class="total">{{ total() }}</span>
+                <button class="link" type="button" (click)="clear()">Clear all</button>
+            } @else {
+                <button class="link" type="button" [disabled]="!enabled()" (click)="sample(zone)">Try sample files</button>
+            }
+        </div>
+        @if (errors().length) {
+            <ul class="errors" role="alert">
+                @for (error of errors(); track $index) {
+                    <li>Couldn’t fully read {{ error.relativePath || 'an item' }}.</li>
+                }
+            </ul>
+        }
+        <ul class="files">
+            @for (row of files(); track row; let i = $index) {
+                <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h4"/></svg>
+                    <span class="path">{{ row.relativePath }}</span>
+                    <span class="size">{{ size(row.file.size) }}</span>
+                    <button class="remove" type="button" [attr.aria-label]="'Remove ' + row.relativePath" (click)="remove(i)">
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
+                    </button>
+                </li>
+            } @empty {
+                <li class="empty">No files added yet.</li>
+            }
+        </ul>
+    </section>
+</main>

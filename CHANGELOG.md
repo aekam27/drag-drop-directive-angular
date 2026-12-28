@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0 · December 28, 2026
+
+### Added
+
+- The optional `droppedEntries` output pairs each `File` with its relative path. Existing `droppedFiles` listeners continue receiving a flat `File[]`.
+- The optional `dropErrors` output identifies skipped files and incomplete folders without logging filenames to the console.
+- A downloadable Angular demo runs offline with local files. It includes keyboard-accessible pickers, sample files and a switch to pause drops.
+
+### Fixed
+
+- Mixed folder and file drops no longer lose items when only some items support entry access. The directive captures each item before awaiting reads.
+- File system handles support local HTML in Chrome. When handles are unavailable, the directive can still read legacy directory batches and plain files.
+- Earlier batches survive a reader failure. Disabling or destroying a zone cancels pending reads. Crossing a child element keeps the highlight active, and custom idle colors apply from the first render.
+
+### Development
+
+- Rebuilt the lockfile and upgraded to Angular 22.3, zone.js 0.16.4 and GitHub Actions v7. The Angular CLI library builder replaces ng-packagr.
+- The build uses TypeScript 6.0.3 per [Angular’s compatibility table](https://angular.dev/reference/versions). The TypeScript 7.0.2 check covers public declarations only.
+- CI tests 39 cases in Chrome, exercises a 128-file drop with both browser APIs, audits workspace dependencies and compiles fresh Angular 20, 21 and 22 consumers from the tarball.
+
 ## 1.0.0
 
 ### Breaking
