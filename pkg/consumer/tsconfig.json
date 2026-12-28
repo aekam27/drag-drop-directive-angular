@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "preserve",
+    "types": [],
+    "experimentalDecorators": true,
+    "outDir": "build"
+  },
+  "angularCompilerOptions": {
+    "strictTemplates": true
+  },
+  "files": ["example.ts"]
+}

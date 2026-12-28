@@ -6,30 +6,36 @@
     "ng": "ng",
     "build": "ng build drag-drop-directive",
     "watch": "ng build drag-drop-directive --watch --configuration development",
-    "test": "ng test",
-    "test:ci": "ng test --watch=false --browsers=ChromeHeadlessNoSandbox"
+    "test": "ng test drag-drop-directive",
+    "test:ci": "ng test drag-drop-directive --watch=false --browsers=ChromeHeadless",
+    "pack:lib": "npm run build && npm pack ./dist/drag-drop-directive --pack-destination dist",
+    "test:consumer": "node scripts/test-consumer.mjs",
+    "build:demo": "ng build demo && node scripts/inline-demo.mjs",
+    "test:demo": "node scripts/test-demo.mjs",
+    "build:release": "npm run pack:lib && npm run build:demo && node scripts/checksums.mjs"
   },
   "dependencies": {
-    "@angular/common": "^22.1.0",
-    "@angular/compiler": "^22.1.0",
-    "@angular/core": "^22.1.0",
-    "@angular/platform-browser": "^22.1.0",
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
     "rxjs": "~7.8.2",
     "tslib": "^2.8.1",
-    "zone.js": "~0.16.2"
+    "zone.js": "~0.16.4"
   },
   "devDependencies": {
-    "@angular/build": "^22.1.2",
-    "@angular/cli": "^22.1.0",
-    "@angular/compiler-cli": "^22.1.0",
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
     "@types/jasmine": "~6.0.0",
+    "istanbul-lib-instrument": "^6.0.3",
     "jasmine-core": "~6.3.0",
     "karma": "~6.4.4",
     "karma-chrome-launcher": "~3.2.0",
     "karma-coverage": "~2.2.1",
     "karma-jasmine": "~5.1.0",
-    "karma-jasmine-html-reporter": "~2.2.0",
-    "ng-packagr": "^22.1.0",
+    "karma-jasmine-html-reporter": "~2.3.0",
+    "playwright-core": "1.66.1",
     "typescript": "~6.0.3"
   }
 }
